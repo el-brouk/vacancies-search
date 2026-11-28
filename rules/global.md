@@ -17,8 +17,8 @@
 - Use specific error types that clearly indicate what went wrong
 - Avoid catch-all exception handlers that hide the root cause
 - No fallbacks, symptom-masking guards, or silent recovery unless I explicitly ask for them; fix root causes and make code either succeed or fail with a clear error
-- External API or service calls: use retries with warnings, then raise the last error
-- Error messages must be clear, actionable, and specific: explain what failed and why, include request params, response body, status codes, and avoid generic "something went wrong"
+- Retry transient external service failures within a bounded limit when the operation is safe to repeat. Report the final failure with a sanitized reason.
+- Use the operation, status code, and a safe next step in logs, API errors, and stored errors. Omit credentials, headers, query strings, request and response bodies, and personal content. Map provider exceptions to safe messages before logging or persisting them.
 - Logging should use structured fields instead of interpolating dynamic values into message strings
 
 ## Libraries and Dependencies
