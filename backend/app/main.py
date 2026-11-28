@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.database import create_db_and_tables, engine
-from app.api import profile, settings as settings_api, sources, vacancies
+from app.api import profile, search, sources, vacancies
 
 settings = get_settings()
 scheduler = AsyncIOScheduler(timezone="UTC")
@@ -36,8 +36,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(search.router, prefix=settings.api_prefix)
 app.include_router(profile.router, prefix=settings.api_prefix)
-app.include_router(settings_api.router, prefix=settings.api_prefix)
 app.include_router(sources.router, prefix=settings.api_prefix)
 app.include_router(vacancies.router, prefix=settings.api_prefix)
 
