@@ -1,32 +1,39 @@
-# Project Plan
+# Build plan for vacancies-search
 
-Build `vacancies-search` as a local application that collects vacancies and helps the user evaluate them with an LLM. Job applications remain manual. Complete the tasks in order; each task assumes the tasks above it are complete.
+Work through the numbered steps in order. Check off a step when its verification passes. [AGENTS.md](AGENTS.md) defines the shared architecture and data-handling rules.
 
-1. [x] Add `.gitignore` rules for local data, browser profiles, `.env`, databases, virtual environments, dependencies, and build output.
-2. [x] Add `.env.example` with non-secret configuration names and safe defaults.
-3. [x] Set up the backend and frontend project structure, dependency manifests, and supported runtime versions.
-4. [ ] Add local startup scripts and document setup and startup in `README.md`.
-5. [ ] Implement typed backend configuration and paths for SQLite and the browser profile; create the local `data/` directory on startup.
-6. [ ] Configure async SQLite access and database initialization.
-7. [ ] Define profile, source, vacancy, and settings models and request/response schemas, including required constraints, indexes, and safe API-key handling.
-8. [ ] Create the FastAPI lifecycle and `/api/` router structure; configure local frontend CORS and consistent validation/error responses.
-9. [ ] Implement source CRUD, profile/settings, vacancy listing/detail, and vacancy status API endpoints.
-10. [ ] Set up React, Vite, TypeScript strict mode, Tailwind CSS, and the shared UI components needed for the first workflow.
-11. [ ] Define frontend types to match backend schemas and add a typed API client for the endpoints from step 9.
-12. [ ] Build basic source, profile/settings, and vacancy views against the API; include loading, empty, validation, and error states.
-13. [ ] Check keyboard access, labels, focus behavior, and responsive layouts in those views.
-14. [ ] Implement Playwright persistent-context access using `data/browser_profile/` and a shared async lock for every use of the browser profile.
-15. [ ] Add a manual login action that opens Chromium at a supplied or default URL and reports browser availability and startup errors.
-16. [ ] Add a manual “run source now” API action and report run status, timestamps, and actionable errors.
-17. [ ] Choose the first target job board or a simple link-extraction approach for its search pages.
-18. [ ] Extract vacancy links from rendered search pages, skip URLs already in the database, and scrape and clean vacancy descriptions.
-19. [ ] Add randomized pacing between page navigations.
-20. [ ] Implement the OpenAI-compatible LLM client with configurable base URL and model.
-21. [ ] Score vacancies using structured output: score, pros, cons, stop-word flag, and concise summary; store results in SQLite.
-22. [ ] Connect the manual collection action to the UI and show score, summary, pros, cons, and controls to change vacancy status.
-23. [ ] Run APScheduler within the FastAPI lifecycle and schedule active sources according to their check interval.
-24. [ ] Ensure scheduled runs use the shared browser-profile lock and report failures without hiding their causes.
-25. [ ] Add focused backend tests for API workflows, scraping, browser locking, scheduler behavior, and LLM output handling; mock Playwright and LLM calls.
-26. [ ] Run `pytest` from `backend/` and `npm run build` from `frontend/`; fix any failures before acceptance.
-27. [ ] Complete a clean-checkout acceptance run: configure profile and LLM, log in, collect and score vacancies, verify duplicate skipping, change a vacancy status, and confirm scheduled run status.
-28. [ ] Confirm no personal data, browser state, database, or secret is tracked in the public repository; finish setup and troubleshooting documentation.
+## MVP — search one site and display 20 vacancies
+
+The user enters one keyword and presses **Search**. The screen shows the first 20 distinct vacancies whose titles contain the keyword, in the site's result order. If the site has fewer matches, show the actual number. This workflow runs without an LLM key, candidate profile, or scheduler.
+
+1. [ ] **Choose one job site.** Confirm that the site permits the intended access. Identify how to get a title, listing URL, stable ID or canonical URL, and the next page of results. Prefer a permitted API or feed when available. Document the chosen site, required hosts, rate limits, and a keyword with enough matches for a live check.
+
+2. [ ] **Collect one page.** Implement the board-specific client and destination checks from AGENTS.md. Extract the title, canonical link, and company when supplied. Fetch only the data needed for the list. If the site requires Chromium, implement the locked local profile setup here. Test a normal page, a genuine empty page, a rejected redirect, and an access failure.
+
+3. [ ] **Filter, deduplicate, then count.** Trim the input, reject a blank keyword, and use a case-insensitive literal substring match on the title. Follow pages in site order until there are 20 unique matches or the results are exhausted. Stop on a repeated cursor or a board-imposed limit and report an incomplete search if fewer than 20 were found. Use a multipage fixture with duplicates and nonmatches to verify that the twentieth match is included and the next page is never requested once the list is full.
+
+4. [ ] **Expose keyword search through the API.** Add a loopback FastAPI endpoint at `POST /api/search` that accepts one keyword and calls the collector. Upsert the matched listings in local SQLite using the board identity. Return this search's ordered results, including previously stored matches. Test two different keywords and a repeated search. Verify that results stay scoped to the submitted keyword and the repeat creates no duplicate rows.
+
+5. [ ] **Build the MVP frontend.** Replace the React placeholder with a labeled keyword input, a Search button, a result count, and a list of titles linking to the original vacancies. Show company when available. Connect the form to the API with a typed client. Verify keyboard submission, loading, zero matches, partial results, and actionable errors. A new search replaces the old list.
+
+6. [ ] **Accept the MVP before adding filters or scoring.** Document how to start the API and frontend locally. Run backend `pytest` and the frontend build. With no LLM key configured, enter the keyword from step 1 in the UI and verify 20 distinct matching titles and working original links on the real site. Run a narrow search and confirm the smaller count or empty state. Record live results separately from fixture tests.
+
+## Add filters to keyword search
+
+7. [ ] **Choose and implement the first additional filter.** Use a field the selected site reliably supplies. Document its matching rule and how missing values behave. Add it as an optional API input and apply it together with the keyword before the 20-result cutoff. Test that omitting it reproduces the MVP results.
+
+8. [ ] **Expose the filter in the search form.** Add its labeled control and a way to clear it. Verify that applying it narrows the results and clearing it restores keyword-only search on the same fixture. Add subsequent filters individually using these two steps.
+
+## Add optional scoring and vacancy review
+
+9. [ ] **Prepare scoring inputs.** Add a local candidate profile for résumé, preferences, stop words, and minimum score. Add profile editing in the UI and explain which data goes to the configured provider. Fetch and store cleaned vacancy descriptions for scoring. Verify keyword search still returns results with an empty profile or missing provider key.
+
+10. [ ] **Score a stored vacancy.** Define the score rubric and stop-word rule. Implement structured scoring, validation, persistence, and retry from saved text as specified in AGENTS.md. Test valid output, provider failure, and retry. Verify that scoring leaves the original search results and review status intact.
+
+11. [ ] **Build and verify scored review.** Add scoring and retry actions, score details, Matches and All views, and manual review-status controls. Verify threshold changes update Matches without another provider call. With a configured provider, score a real vacancy, mark it as a favorite, and confirm the result survives a restart.
+
+## Automate saved searches
+
+12. [ ] **Add saved sources and scheduled runs.** Save a source's keyword, filters, and interval. Reuse the manual collector in a separate scheduler process. Implement shared run ownership, progress, busy handling, and interrupted-run recovery under AGENTS.md. Test two due sources and concurrent manual and scheduled runs in separate processes.
+
+13. [ ] **Verify packaged startup and scheduling.** Add macOS/Linux and Windows startup scripts for the API and scheduler, and document frontend startup and recovery. Run the automated checks, inspect tracked files for private data, and observe one real scheduled run in the UI. Confirm existing vacancies retain their review status.

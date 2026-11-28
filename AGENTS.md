@@ -1,105 +1,43 @@
-# AGENTS.md — Development Guidelines for `vacancies-search`
+# Development guidelines for vacancies-search
 
-## 1. Project Overview
-`vacancies-search` is a local full-stack web application designed to automate job search and AI-powered vacancy filtering without automated job applications.
-The user manually logs into job boards (e.g., hh.ru, LinkedIn, Habr Career, etc.) via an integrated browser instance (Playwright Persistent Context), adds search result URLs, and configures their candidate profile. A background agent periodically scrapes new vacancies from these sources and evaluates their relevance using an LLM.
+Build a local, single-user vacancy search app. The MVP takes one keyword and displays up to 20 unique matching vacancies from one supported site. Match the trimmed keyword literally and case-insensitively against titles, preserve site order, and link each result to the original listing. The user applies manually.
 
-This repository is **public**. Application code must remain strictly separated from personal data, browser sessions, databases, and API keys.
+Deliver keyword search through the UI first. Then add optional filters, profile-based scoring, and finally scheduled runs in the order in [TODO.md](TODO.md). Each phase builds on a keyword search that works without provider configuration.
 
----
+## Architecture and configuration
 
-## 2. Technology Stack
-Strictly adhere to the following stack. Do not introduce heavy message brokers (Redis/Celery) or external database servers:
+- Use Python 3.11+, async FastAPI/Uvicorn, and SQLModel with SQLite/aiosqlite. Use React, Vite, strict TypeScript, Tailwind CSS, lucide-react, and typed fetch calls. Keep the client types synchronized with the Pydantic schemas. Use the official async OpenAI client when implementing scoring.
+- Bind the API to loopback, restrict CORS to the local frontend, and prefix application routes with `/api/`.
+- Create `data/` on startup and resolve `data/vacancies_search.db` independently of the working directory. Introduce tables as their features are built. Keep personal data, databases and sidecars, browser sessions, and secrets out of this public repository.
+- When adding scoring, configure the provider URL, model, and key together through the local environment or ignored root `.env` using [.env.example](.env.example). No key has a default. Exclude provider configuration from SQLite and from writable API/UI settings. Never return the key. Make clear in the profile UI that scoring sends the résumé, preferences, stop words, and vacancy text to the configured provider.
 
-### Backend (`/backend`)
-* **Language:** Python 3.11+
-* **Web Framework:** FastAPI (async) + Uvicorn
-* **Database:** SQLite + SQLModel (or SQLAlchemy 2.0 + Pydantic v2)
-* **Browser & Scraping:** `playwright` (async API), `beautifulsoup4`, `trafilatura` (or `html2text` to convert HTML into clean Markdown before passing it to an LLM)
-* **Task Scheduler:** `APScheduler` (`AsyncIOScheduler` running inside the FastAPI lifecycle)
-* **LLM Integration:** Official `openai` Python SDK (supporting custom `base_url` for OpenAI-compatible providers and Structured Outputs / JSON mode)
-* **Testing:** `pytest`, `pytest-asyncio`, `httpx`
+## Collection and destinations
 
-### Frontend (`/frontend`)
-* **Framework & Build Tool:** React 18+ (Vite + TypeScript)
-* **Styling:** Tailwind CSS
-* **Icons & UI:** `lucide-react` and clean, accessible components (in the style of `shadcn/ui`)
-* **HTTP Client:** Typed `fetch` wrapper or `axios` matching backend Pydantic schemas
+- Select one board and document its permitted access method, stable vacancy identifier, supported search and listing patterns, and required hosts. Prefer a permitted official API or feed when it supplies the needed data. Add a Chromium path only if the selected board requires it. Use board-specific extraction and treat listing text as data. The scorer never selects navigation targets.
+- Accept only HTTPS board destinations on explicitly approved hosts and ports. Reject embedded credentials, IP literals, and local or non-public destinations. Validate source and extracted URLs against the supported patterns. Enforce host and public-address restrictions at connection time, including redirects. An HTTP collector must validate each hop before following it and connect to a validated address. For Chromium, enforce the policy on outbound connections through a restrictive proxy or equivalent network control with direct access disabled. Page route callbacks or a separate DNS lookup alone cannot provide that guarantee.
+- If Chromium is required, collect with async Playwright in headless mode using only `data/browser_profile/`. A local bootstrap command may open that profile visibly for manual login under the same lock as collection. Close the context before releasing ownership, including on failure. Keep headed login out of the web API. Distinguish an expired session or unexpected page from a confirmed empty search. Respect the board's limits and pace browser navigations 1.5–4 seconds apart, waiting longer when required.
 
----
+## Search results and filters
 
-## 3. Repository Structure
-```text
-vacancies-search/
-├── AGENTS.md                 # Architectural rules and instructions for Codex
-├── skills/                   # Project-specific Codex skills (one directory per skill)
-├── rules/                    # Reusable Codex rules for this project
-├── README.md                 # Documentation and local setup instructions
-├── .gitignore                # Exclusions protecting personal data, cookies, and keys
-├── .env.example              # Environment variables template
-├── start.sh                  # Local startup script (Linux/macOS)
-├── start.bat                 # Local startup script (Windows)
-├── backend/
-│   ├── app/
-│   │   ├── main.py           # FastAPI entry point, CORS, APScheduler initialization
-│   │   ├── config.py         # Path configurations (SQLite DB, browser_profile) and env
-│   │   ├── database.py       # SQLite engine and async session management
-│   │   ├── models.py         # SQLModel database tables and Pydantic request/response schemas
-│   │   ├── api/              # FastAPI routers (vacancies, sources, profile, browser, settings)
-│   │   ├── browser/          # Playwright Persistent Context manager & lock
-│   │   ├── scraper/          # Search page link extraction & full vacancy text scraping
-│   │   └── llm/              # Prompts and LLM client for vacancy scoring
-│   ├── tests/                # Unit and API tests (using mocks for Playwright and LLM)
-│   └── requirements.txt
-└── frontend/
-    ├── src/
-    │   ├── api/              # Typed API client calls to FastAPI
-    │   ├── components/       # Reusable UI components
-    │   ├── pages/            # Views: Dashboard, Sources, ProfileAndSettings
-    │   ├── types/            # TypeScript interfaces (strictly synced with models.py)
-    │   └── App.tsx
-    └── package.json
-```
----
+- Store MVP listings by stable board ID or canonical URL, with a title, canonical link, and company when available. Return the ordered matches for the current request. Previously stored listings still count toward its 20 matches. Fetch full descriptions when a later feature needs them.
+- Apply each selected filter before counting matches. Omitting all additional filters preserves keyword-only search.
 
-## 4. Architectural Rules & Implementation Requirements
-### 4.1. Security & Public Repository Hygiene
-- NEVER hardcode API keys, tokens, personal file paths, or sample personal resumes in the codebase.
-- All user-specific data (resumes, stop words, LLM API keys, scraped vacancies) must be stored exclusively in the local SQLite database (data/vacancies_search.db).
-- Browser session cookies and storage must reside exclusively in data/browser_profile/.
-- The data/ directory, .env, *.db, and *.sqlite* files must be ignored in .gitignore. On startup, the backend must automatically create the data/ directory if it does not exist.
-### 4.2. Browser Automation (Playwright)
-- Use async_playwright with chromium.launch_persistent_context(user_data_dir="data/browser_profile", ...).
-- Manual Login Mode (POST /api/browser/open-login): Launches Chromium with headless=False pointing to a startup URL (or a user-provided URL) so the user can manually log into job boards. Once the user closes the window, cookies and session state persist locally.
-- Concurrency Control: Protect browser launch operations with a shared asyncio.Lock() so that background scraping tasks and manual login sessions never attempt to access data/browser_profile simultaneously (which causes Chromium profile lock crashes).
-- Human-like Pacing: Add randomized delays (await asyncio.sleep(random.uniform(1.5, 4.0))) between page navigations during scraping.
-### 4.3. Universal Scraping & LLM Scoring Pipeline
-- Link Extraction from Search Pages: Because users can add arbitrary job board URLs, strip <script>, <style>, and <svg> tags from the rendered DOM, convert the main content into compact text/Markdown preserving href attributes, and use an LLM call to extract an array of individual vacancy URLs.
-- Deduplication: Before navigating to an individual vacancy URL, check the Vacancy table by url to skip already processed listings.
-- Vacancy Scoring: Pass the cleaned full vacancy text along with UserProfile data (resume, preferences, stop words) to the LLM using Structured Outputs / JSON Schema to enforce the following output:
-    - match_score (int, 0–100)
-    - pros (list[str] — reasons why the vacancy fits the candidate)
-    - cons (list[str] — missing requirements or red flags)
-    - is_stop_word_triggered (bool)
-    - summary (str — concise 2-sentence overview of the role)
-### 4.4. Database Models (backend/app/models.py)
-- UserProfile: id, resume_text, preferences, stop_words, min_match_score (default: 70), updated_at.
-- JobSource: id, name, url, is_active (bool), check_interval_hours (int, default: 4), last_run_at, last_status, last_error.
-- Vacancy: id, source_id, url (unique index), title, company, salary, raw_text, match_score, ai_summary, pros_json, cons_json, status (new | favorite | applied | rejected), created_at.
-- AppSettings: id, llm_api_key, llm_base_url (default: "https://api.openai.com/v1"), llm_model (default: "gpt-4o-mini").
+## Profile, scoring, and review phase
 
-## 5. Codex Workflow & Quality Standards
-### 5.0 Project Rules and Skills
-- Before making changes, read and apply the reusable guidance in `rules/` alongside this file. If guidance conflicts, the more specific repository instruction in this `AGENTS.md` takes precedence.
-- Check the skill descriptions in `skills/*/SKILL.md` when a task matches a skill's stated use case, and follow that skill for the task. User-invoked skills must be used.
+- Store the candidate's résumé, preferences, stop words, minimum score (default 70), and update time.
+- Extend existing vacancy rows with cleaned text, salary when available, creation time, and review status (`new`, `favorite`, `applied`, `rejected`). Check for an existing description before fetching details. Associate an originating source when saved sources are introduced.
+- Commit the collected text with scoring state `pending` before calling the provider. Validate structured output against a schema, then atomically save the 0–100 integer score, pros and cons lists, boolean stop-word flag, two-sentence summary, and state `scored`. Record scoring failures as `failed` with a sanitized reason. Resume pending work and retry failed scores from stored text without reopening the listing or changing its review status.
+- The default Matches view shows scored vacancies at or above the current minimum with no stop-word flag. All vacancies remain available for review. Changing the threshold updates the view without another provider call.
 
-### 5.1 Code Style:
-- Python: Use strict type hints, follow PEP 8, and use async/await for all I/O operations (database, HTTP requests, Playwright).
-- TypeScript: Enable strict mode ("strict": true), avoid any.
-### 5.2 Sandbox Testing:
-- The Codex execution environment does not have a graphical display server (X11/Wayland) or live internet access to job boards.
-- All unit and integration tests for scraper, browser, and llm modules must mock external dependencies (unittest.mock.AsyncMock).
-- Before finishing any task, always run pytest inside /backend and npm run build inside /frontend to verify there are no broken tests, type errors, or build failures.
-### 5.3  API Synchronization:
-- Whenever backend endpoints or Pydantic schemas change, update the corresponding TypeScript interfaces in frontend/src/types/ and API client functions in frontend/src/api/.
-- All backend routes must be prefixed with /api/....
+## Saved sources and scheduling phase
+
+- Store each source's name, board search URL, keyword, selected filters, enabled flag, interval (default four hours), next due time, and latest run state. The API and the separate scheduler use the same database, collection and scoring functions, and lock file.
+- Serialize source runs with one shared, non-blocking, cross-process OS file lock. Hold it from before marking a run started through its final state update and release it on every exit path. Browser bootstrap shares this lock, so the dedicated profile stays exclusively owned through shutdown.
+- Manual and scheduled runs use the same entry point. A busy manual request returns HTTP 409. A busy scheduled source stays due for a later tick. Neither attempt overwrites the active run's state.
+- Use one recurring APScheduler job in the scheduler process to read due, active sources from SQLite and run them sequentially, oldest due first. Recheck eligibility under the lock before starting a scheduled run. Record start/finish times, progress counts, success or failure, and a sanitized error. Report failed scores even when collection succeeded. Advance the due time after a finished attempt. After acquiring ownership, mark any abandoned running state as interrupted and leave that source eligible for retry.
+
+## Development and acceptance
+
+Follow [project rules](rules/global.md) and applicable [repository skills](skills/). These guidelines take precedence for project-specific behavior. Use typed async I/O and explicit function parameters. Documented schema and configuration defaults are allowed.
+
+Run `pytest` from `backend/` and `npm run build` from `frontend/`. Automated tests use temporary data, controlled local fixtures, and mocked external services. Keep the real-board and real-provider acceptance checks in the plan separate from offline verification.

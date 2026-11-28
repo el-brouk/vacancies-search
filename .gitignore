@@ -8,10 +8,10 @@
 .env.*
 !.env.example
 
-# Databases
+# SQLite databases and their journals, including copies outside data/
 *.db
-*.sqlite
-*.sqlite3
+*.db-*
+*.sqlite*
 
 # Python environments and generated files
 .venv/
