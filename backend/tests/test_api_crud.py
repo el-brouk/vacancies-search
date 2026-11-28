@@ -39,26 +39,9 @@ async def test_profile_crud(client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
-async def test_settings_crud_never_returns_api_key(client: AsyncClient) -> None:
-    assert (await client.get("/api/settings")).status_code == 404
-    created = await client.post(
-        "/api/settings",
-        json={
-            "llm_api_key": "local-test-secret",
-            "llm_base_url": "https://example.test/v1",
-            "llm_model": "test-model",
-        },
-    )
-    assert created.status_code == 201
-    assert created.json()["llm_api_key_configured"] is True
-    assert "local-test-secret" not in created.text
-
-    updated = await client.put("/api/settings", json={"llm_model": "updated-model"})
-    assert updated.status_code == 200
-    assert updated.json()["llm_model"] == "updated-model"
-    assert updated.json()["llm_api_key_configured"] is True
-    assert (await client.delete("/api/settings")).status_code == 204
-    assert (await client.get("/api/settings")).status_code == 404
+async def test_provider_settings_are_not_writable(client: AsyncClient) -> None:
+    assert (await client.post("/api/settings", json={})).status_code == 404
+    assert (await client.put("/api/settings", json={})).status_code == 404
 
 
 @pytest.mark.asyncio

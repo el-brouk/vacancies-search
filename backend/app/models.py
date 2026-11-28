@@ -57,15 +57,6 @@ class Vacancy(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utc_now, index=True)
 
 
-class AppSettings(SQLModel, table=True):
-    id: int | None = Field(default=None, primary_key=True)
-    llm_api_key: str | None = None
-    llm_base_url: str = "https://api.openai.com/v1"
-    llm_model: str = "gpt-4o-mini"
-    updated_at: datetime = Field(default_factory=utc_now)
-
-
-# Request/response schemas keep write-only secrets out of normal API responses.
 class UserProfileRead(SQLModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -159,17 +150,3 @@ class VacancyUpdate(SQLModel):
     cons_json: list[str] | None = None
     is_stop_word_triggered: bool | None = None
     status: VacancyStatus | None = None
-
-
-class AppSettingsUpdate(SQLModel):
-    llm_api_key: str | None = None
-    llm_base_url: str = "https://api.openai.com/v1"
-    llm_model: str = "gpt-4o-mini"
-
-
-class AppSettingsRead(SQLModel):
-    id: int
-    llm_api_key_configured: bool
-    llm_base_url: str
-    llm_model: str
-    updated_at: datetime

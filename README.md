@@ -1,23 +1,27 @@
-# vacancies-search
+# Vacancies Search
 
-Local full-stack application for finding and evaluating relevant vacancies.
+Search Arbeitnow job titles from a local, single-user app. Enter a keyword such as `vue` and press Enter. The app displays up to 20 distinct matches in feed order. Select a title to open its original listing and apply manually. A partial-search message means the feed stopped before the app could confirm the final count.
 
-## Backend setup
+## Run locally
 
-The backend requires Python 3.11 or newer. From the repository root:
+Use Python 3.11+, Node.js 18+, and Yarn Classic. From the repository root, start the API in one terminal:
 
 ```sh
 python3 -m venv backend/.venv
-backend/.venv/bin/pip install -r backend/requirements.txt
-cp .env.example .env
-backend/.venv/bin/uvicorn app.main:app --app-dir backend --reload
+backend/.venv/bin/python -m pip install -r backend/requirements.txt
+backend/.venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-The API is available at `http://127.0.0.1:8000`; its health endpoint is
-`/api/health` and the OpenAPI page is `/docs`. On startup, the backend creates
-the local `data/` directory, initializes the SQLite schema in
-`data/vacancies_search.db`, and starts the in-process scheduler. Configure
-optional settings with the `VACANCIES_` environment variable prefix or `.env`.
-Personal data, database files, and browser state belong in `data/` and are
-excluded from Git.
-automatisation of searching for relevant vacancies
+Start the frontend in a second terminal:
+
+```sh
+cd frontend
+yarn install --frozen-lockfile
+yarn dev --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Open [Vacancy search](http://127.0.0.1:5173). Keyword search works without an account, an LLM key, or a scheduler. Matched listings are saved locally in `data/vacancies_search.db`.
+
+## Verification
+
+Run `.venv/bin/python -m pytest` from `backend/` and `npm run build` from `frontend/`. The backend suite uses isolated SQLite and controlled feed responses. The [MVP plan](TODO.md) records live board verification separately.
