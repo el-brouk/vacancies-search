@@ -26,9 +26,9 @@ The user enters one keyword and presses **Search**. The screen shows the first 2
 
 ## Add filters to keyword search
 
-7. [ ] **Choose and implement the first additional filter.** Use a field the selected site reliably supplies. Document its matching rule and how missing values behave. Add it as an optional API input and apply it together with the keyword before the 20-result cutoff. Test that omitting it reproduces the MVP results.
+7. [x] **Choose and implement the first additional filter.** Use a field the selected site reliably supplies. Document its matching rule and how missing values behave. Add it as an optional API input and apply it together with the keyword before the 20-result cutoff. Test that omitting it reproduces the MVP results.
 
-8. [ ] **Expose the filter in the search form.** Add its labeled control and a way to clear it. Verify that applying it narrows the results and clearing it restores keyword-only search on the same fixture. Add subsequent filters individually using these two steps.
+8. [x] **Expose the filter in the search form.** Add its labeled control and a way to clear it. Verify that applying it narrows the results and clearing it restores keyword-only search on the same fixture. Add subsequent filters individually using these two steps.
 
 ## Add optional scoring and vacancy review
 

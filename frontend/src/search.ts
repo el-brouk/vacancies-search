@@ -9,13 +9,20 @@ export interface SearchResults {
   incomplete_reason: string | null;
 }
 
-export async function searchVacancies(keyword: string): Promise<SearchResults> {
+export interface SearchRequest {
+  keyword: string;
+  period_days: 1 | 7 | 14 | null;
+  remote_only: boolean;
+  description_keywords: string[];
+}
+
+export async function searchVacancies(request: SearchRequest): Promise<SearchResults> {
   let response: Response;
   try {
     response = await fetch("http://127.0.0.1:8000/api/search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keyword }),
+      body: JSON.stringify(request),
     });
   } catch {
     throw new Error("Could not reach the local API. Start the backend and retry.");

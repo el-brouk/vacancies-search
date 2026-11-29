@@ -4,11 +4,14 @@ import asyncio
 import ipaddress
 import re
 import socket
+import time
 from collections.abc import Awaitable, Callable
+from typing import Annotated, Literal
 from urllib.parse import urljoin
 
 import httpx
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from bs4 import BeautifulSoup
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, field_validator
 
 HOST = "www.arbeitnow.com"
 FIRST = f"https://{HOST}/api/job-board-api?page=1"
@@ -40,12 +43,29 @@ class Listing(BaseModel):
         return value.replace(":443/", "/")
 
 
+Keyword = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class SearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    keyword: Keyword
+    period_days: Literal[1, 7, 14] | None = None
+    remote_only: bool = False
+    description_keywords: list[Keyword] = Field(default_factory=list)
+
+
+class FeedListing(Listing):
+    created_at: int | None = None
+    remote: bool | None = None
+    description: str | None = None
+
+
 class Links(BaseModel):
     next: str | None
 
 
 class Page(BaseModel):
-    data: list[Listing]
+    data: list[FeedListing]
     links: Links
 
 
@@ -102,10 +122,11 @@ async def fetch_page(client: httpx.AsyncClient, url: str) -> Page:
     raise BoardError("Arbeitnow is unavailable. Try again later.")
 
 
-async def collect(keyword: str, read_page: Callable[[str], Awaitable[Page]]) -> SearchResults:
-    needle = keyword.strip().casefold()
-    if not needle:
-        raise ValueError("Enter a keyword.")
+async def collect(search: SearchRequest, read_page: Callable[[str], Awaitable[Page]]) -> SearchResults:
+    title_keyword = search.keyword.casefold()
+    description_terms = [term.casefold() for term in search.description_keywords]
+    now = int(time.time())
+    earliest = now - search.period_days * 86400 if search.period_days else None
     results: dict[str, Listing] = {}
     visited: set[str] = set()
     url: str | None = FIRST
@@ -121,19 +142,29 @@ async def collect(keyword: str, read_page: Callable[[str], Awaitable[Page]]) -> 
             reason = str(error)
             break
         for row in page.data:
-            if needle in row.title.casefold():
-                results.setdefault(row.url, row)
-                if len(results) == 20:
-                    return SearchResults(results=list(results.values()), incomplete_reason=None)
+            if title_keyword not in row.title.casefold() or row.url in results:
+                continue
+            if search.remote_only and row.remote is not True:
+                continue
+            if earliest is not None and (row.created_at is None or not earliest <= row.created_at <= now):
+                continue
+            if description_terms:
+                text = BeautifulSoup(row.description or "", "html.parser").get_text(" ", strip=True)
+                description = " ".join(text.split()).casefold()
+                if not all(term in description for term in description_terms):
+                    continue
+            results[row.url] = row
+            if len(results) == 20:
+                return SearchResults(results=list(results.values()), incomplete_reason=None)
         url = page.links.next
         if url is not None and not FEED.fullmatch(url):
             raise BoardError("Arbeitnow returned an unsupported next page. Try again later.")
     return SearchResults(results=list(results.values()), incomplete_reason=reason)
 
 
-async def search_board(keyword: str) -> SearchResults:
+async def search_board(search: SearchRequest) -> SearchResults:
     async with httpx.AsyncClient(trust_env=False, timeout=20) as client:
         async def read_page(url: str) -> Page:
             return await fetch_page(client, url)
 
-        return await collect(keyword, read_page)
+        return await collect(search, read_page)
