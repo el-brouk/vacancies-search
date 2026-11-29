@@ -55,8 +55,10 @@ export async function authStatus(): Promise<AuthStatus> {
   return body;
 }
 
-export async function authenticate(action: "setup" | "login", password: string): Promise<void> {
-  await request(`auth/${action}`, "POST", { password });
+export async function authenticate(action: "setup" | "login", credentials: {
+  username: string; password: string;
+}): Promise<void> {
+  await request(`auth/${action}`, "POST", credentials);
 }
 
 export async function logout(): Promise<void> { await request("auth/logout", "POST"); }

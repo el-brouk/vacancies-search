@@ -3,12 +3,14 @@
 import asyncio
 import hashlib
 import secrets
+from datetime import datetime, timedelta
 from time import time
 from typing import Annotated
+from unicodedata import normalize
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
-from pydantic import BaseModel, SecretStr
-from sqlalchemy.dialects.sqlite import insert
+from pydantic import BaseModel, SecretStr, StringConstraints
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
@@ -18,10 +20,12 @@ from app.scraper.search import SearchPreferences
 router = APIRouter(prefix="/auth", tags=["auth"])
 Database = Annotated[AsyncSession, Depends(get_session)]
 CookieToken = Annotated[str | None, Cookie(alias="vacancies_session")]
+MAX_FAILED_LOGINS = 3
 LIFETIME = 12 * 3600
 
 
 class Credentials(BaseModel):
+    username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
     password: SecretStr
 
 
@@ -39,7 +43,7 @@ def token_digest(token: str) -> str:
 
 
 def valid_session(account: LocalAccount | None, token: str | None) -> bool:
-    return bool(account and token and account.session_digest and account.expires_at > time()
+    return bool(account and account.username and token and account.session_digest and account.expires_at > time()
                 and secrets.compare_digest(account.session_digest, token_digest(token)))
 
 
@@ -56,7 +60,8 @@ Account = Annotated[LocalAccount, Depends(require_account)]
 @router.get("/status")
 async def status(session: Database, vacancies_session: CookieToken = None) -> AuthStatus:
     account = await session.get(LocalAccount, 1)
-    return AuthStatus(setup_required=account is None, signed_in=valid_session(account, vacancies_session))
+    return AuthStatus(setup_required=account is None or account.username is None,
+                      signed_in=valid_session(account, vacancies_session))
 
 
 async def sign_in(account: LocalAccount, session: Database, response: Response) -> AuthStatus:
@@ -69,32 +74,61 @@ async def sign_in(account: LocalAccount, session: Database, response: Response) 
     return AuthStatus(setup_required=False, signed_in=True)
 
 
-@router.post("/setup", status_code=201)
-async def setup(credentials: Credentials, session: Database, response: Response) -> AuthStatus:
-    password = credentials.password.get_secret_value()
-    if len(password) != 4:
-        raise HTTPException(422, "Choose a password of exactly 4 characters.")
+async def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
     digest = await asyncio.to_thread(password_digest, password, salt)
-    statement = insert(LocalAccount).values(id=1, password_hash=f"{salt}:{digest}",
-                                            search_preferences=SearchPreferences().model_dump())
-    created = await session.scalar(statement.on_conflict_do_nothing().returning(LocalAccount))
-    if created is None:
-        raise HTTPException(409, "This app already has an account. Sign in.")
+    return f"{salt}:{digest}"
+
+
+@router.post("/setup", status_code=201)
+async def setup(credentials: Credentials, session: Database, response: Response) -> AuthStatus:
+    password = normalize("NFC", credentials.password.get_secret_value())
+    if len(password) != 4:
+        raise HTTPException(422, "Choose a password of exactly four characters.")
+    await session.execute(text("BEGIN IMMEDIATE"))
+    account = await session.get(LocalAccount, 1)
+    if account is not None:
+        if account.username is not None:
+            raise HTTPException(409, "This app already has an account. Sign in.")
+        await session.delete(account)
+        await session.flush()
+    created = LocalAccount(id=1, username=credentials.username.casefold(), password_hash=await hash_password(password),
+                           search_preferences=SearchPreferences().model_dump())
+    session.add(created)
     return await sign_in(created, session, response)
+
+
+def daily_limit(remaining: int) -> HTTPException:
+    return HTTPException(429, "Daily sign-in limit reached. Try again after local midnight.",
+                         headers={"Retry-After": str(remaining)})
 
 
 @router.post("/login")
 async def login(credentials: Credentials, session: Database, response: Response) -> AuthStatus:
+    # Keep verification and the daily counter atomic across API workers.
+    await session.execute(text("BEGIN IMMEDIATE"))
     account = await session.get(LocalAccount, 1)
-    password = credentials.password.get_secret_value()
-    if not account or len(password) > 256:
-        raise HTTPException(401, "Incorrect password.")
+    if account is None or account.username is None:
+        raise HTTPException(401, "Incorrect credentials.")
+    now = int(time())
+    if account.login_retry_at <= now:
+        tomorrow = datetime.fromtimestamp(now).date() + timedelta(days=1)
+        account.login_retry_at = int(datetime.combine(tomorrow, datetime.min.time()).timestamp())
+        account.failed_logins = 0
+    remaining = account.login_retry_at - now
+    if account.failed_logins >= MAX_FAILED_LOGINS:
+        raise daily_limit(remaining)
     salt, expected = account.password_hash.split(":")
-    digest = await asyncio.to_thread(password_digest, password, salt)
-    if not secrets.compare_digest(digest, expected):
-        raise HTTPException(401, "Incorrect password.")
-    return await sign_in(account, session, response)
+    password = normalize("NFC", credentials.password.get_secret_value())
+    if len(password) <= 128:
+        digest = await asyncio.to_thread(password_digest, password, salt)
+        if secrets.compare_digest(digest, expected) and credentials.username.casefold() == account.username:
+            return await sign_in(account, session, response)
+    account.failed_logins += 1
+    await session.commit()
+    if account.failed_logins >= MAX_FAILED_LOGINS:
+        raise daily_limit(remaining)
+    raise HTTPException(401, "Incorrect credentials.")
 
 
 @router.post("/logout", status_code=204)

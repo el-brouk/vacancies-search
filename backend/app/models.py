@@ -157,7 +157,10 @@ class LocalAccount(SQLModel, table=True):
     """The singleton account and its saved search profile."""
 
     id: int = Field(primary_key=True)
+    username: str | None = None
     password_hash: str
+    failed_logins: int = 0
+    login_retry_at: int = 0
     session_digest: str | None = None
     expires_at: int = 0
     search_preferences: dict[str, list[str] | bool | int | None] = Field(sa_type=JSON, nullable=False)

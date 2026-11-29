@@ -3,6 +3,9 @@
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -41,6 +44,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, error: RequestValidationError) -> Response:
+    if request.url.path.startswith(f"{settings.api_prefix}/auth/"):
+        # FastAPI validation errors can include the submitted credentials.
+        return JSONResponse({"detail": "Check the required credential fields. Usernames must be 1–64 characters."},
+                            status_code=422)
+    return await request_validation_exception_handler(request, error)
 
 
 @app.middleware("http")

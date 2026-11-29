@@ -27,6 +27,13 @@ async def create_db_and_tables() -> None:
 
     async with engine.begin() as connection:
         await connection.run_sync(SQLModel.metadata.create_all)
+        account_columns = await connection.run_sync(lambda conn: inspect(conn).get_columns("localaccount"))
+        existing = {column["name"] for column in account_columns}
+        for column in ("failed_logins", "login_retry_at"):
+            if column not in existing:
+                await connection.exec_driver_sql(f"ALTER TABLE localaccount ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+        if "username" not in existing:
+            await connection.exec_driver_sql("ALTER TABLE localaccount ADD COLUMN username VARCHAR")
         columns = await connection.run_sync(lambda conn: inspect(conn).get_columns("vacancy"))
         if not any(column["name"] == "board_identity" for column in columns):
             await connection.exec_driver_sql("ALTER TABLE vacancy ADD COLUMN board_identity VARCHAR")

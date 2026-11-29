@@ -93,8 +93,9 @@ body { min-height: 100vh; background: radial-gradient(ellipse at 8% 0%, #e0e9d6,
   .animate-spin { animation: none; }
 }
 
+.account input + label, .account input + p { margin-top: 1rem; }
 .account h2 { font: 2rem Georgia, serif; margin-bottom: 1.25rem; }
-#password { display: block; width: min(100%, 24rem); border: 1px solid #aab8ac; border-radius: .65rem; padding: .7rem; }
+.account input { display: block; width: min(100%, 24rem); border: 1px solid #aab8ac; border-radius: .65rem; padding: .7rem; }
 #authenticate { background: var(--forest); color: white; padding: .65rem 1.4rem; border-radius: .65rem; margin-top: 1rem; }
 .site-options { margin-top: 1.5rem; }
 .site-options label { display: inline-flex; align-items: center; gap: .4rem; margin-right: 1.2rem; }
