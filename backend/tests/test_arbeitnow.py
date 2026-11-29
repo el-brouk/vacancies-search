@@ -43,7 +43,7 @@ async def test_multipage_order_and_cutoff():
             row(i, "VUE.js") for i in range(1, 24)]
         return board.Page.model_validate({"data": data, "links": {"next": board.FIRST[:-1] + str(number + 1)}})
 
-    found = await board.collect("  vUe. ", read)
+    found = await board.collect(board.SearchRequest(keyword="  vUe. "), read)
     assert [r.url for r in found.results] == [row(i, "")["url"] for i in range(1, 21)]
     assert found.incomplete_reason is None
 
@@ -79,7 +79,7 @@ async def test_partial_search_retains_matches(limited: bool) -> None:
             "links": {"next": board.FIRST[:-1] + "2" if limited else board.FIRST},
         })
 
-    found = await board.collect("vue", read)
+    found = await board.collect(board.SearchRequest(keyword="vue"), read)
     assert [r.title for r in found.results] == ["Vue"]
     assert found.incomplete_reason
 
@@ -94,3 +94,44 @@ async def test_mixed_dns_answers_are_rejected(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", resolve)
     with pytest.raises(board.BoardError, match="unsafe destination"):
         await board.pinned_urls(board.FIRST)
+
+
+@pytest.mark.asyncio
+async def test_combined_filters_before_cutoff_and_reset(client, monkeypatch):
+    now = 1_800_000_000
+    monkeypatch.setattr(board.time, "time", lambda: now)
+    day = 86400
+    data = [row(i, "Vue") for i in range(20)]
+    for i, (age, remote, description, title) in enumerate([
+        (day, True, "Build <b>TypeScript</b> tools in ENGLISH", "Vue"),
+        (7 * day, True, "English &amp; TypeScript", "Vue"),
+        (14 * day, True, "TypeScript and English", "Vue"),
+        (14 * day + 1, True, "English TypeScript", "Vue"),
+        (1, False, "English TypeScript", "Vue"),
+        (1, True, "English", "Vue TypeScript"),
+        (1, True, '<a title="English">TypeScript</a>', "Vue"),
+        (1, True, "English TypeScript Vue", "React"),
+    ], start=20):
+        data.append({**row(i, title), "created_at": now - age, "remote": remote,
+                     "description": description})
+
+    async def read(url: str) -> board.Page:
+        return board.Page.model_validate({"data": data, "links": {"next": None}})
+
+    async def search(request: board.SearchRequest) -> board.SearchResults:
+        return await board.collect(request, read)
+
+    monkeypatch.setattr("app.api.search.search_board", search)
+    for days, ids in [(1, [20]), (7, [20, 21]), (14, [20, 21, 22]), (None, [20, 21, 22, 23])]:
+        response = await client.post("/api/search", json={
+            "keyword": "vue", "period_days": days, "remote_only": True,
+            "description_keywords": ["typesCript", " English "],
+        })
+        assert response.status_code == 200
+        assert [r["url"] for r in response.json()["results"]] == [row(i, "")["url"] for i in ids]
+
+    cleared = await client.post("/api/search", json={"keyword": "vue", "period_days": None,
+                                "remote_only": False, "description_keywords": []})
+    original = await client.post("/api/search", json={"keyword": "vue"})
+    assert cleared.json() == original.json()
+    assert [r["url"] for r in cleared.json()["results"]] == [row(i, "")["url"] for i in range(20)]
