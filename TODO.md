@@ -30,16 +30,34 @@ The user enters one keyword and presses **Search**. The screen shows the first 2
 
 8. [x] **Expose the filter in the search form.** Add its labeled control and a way to clear it. Verify that applying it narrows the results and clearing it restores keyword-only search on the same fixture. Add subsequent filters individually using these two steps.
 
+## Require login and save search preferences
+
+9. [x] **Add local app login and logout.** Provide first-time setup for the local user's account, store a password hash, and issue an expiring session in an HTTP-only cookie. Require a valid session on the server for search and private application data. In the UI, show login before the search form. Verify direct API calls return 401 before login and after logout, and that existing vacancy data survives setup.
+
+10. [x] **Remember the user's filters.** Store Posted, Remote only, and Description keywords in the signed-in user's SQLite profile. Save changes when applied and persist Clear filters explicitly. Restore the controls and use the saved values for the next keyword search. Verify that changing the keyword, reloading the page, and signing out and back in preserve the choices, including a cleared filter.
+
+11. [x] **Save site choices in the user's profile.** Populate a multi-select from the supported sites, initially just Arbeitnow. Preselect it for new profiles. Require at least one supported site ID, save the selection alongside the filters, and use it for the next search. With Arbeitnow alone, verify that the selection survives logout and restart and that the API rejects empty or unknown selections.
+
+12. [x] **Add a second job site to the existing selector.** Choose a board with permitted access. Document its stable ID, approved destinations, pagination, and mapping to the existing filters. Scope board-specific listing IDs by site and enforce each collector's destination rules. Skip listings missing data required by an active filter. Verify existing Arbeitnow rows retain their identity and the new site appears as an unselected option for returning users. When both sites are selected, display each site’s results as soon as available, preserving feed order and returning up to 20 distinct canonical URLs per site. Identify a failed site alongside any partial results and show an error if all selected sites fail.
+
+   Remotive publishes all active remote jobs in one JSON response at `https://remotive.com/api/remote-jobs`. The collector accepts only that feed and canonical `/remote-jobs/<category>/<slug>-<id>` listings on remotive.com over HTTPS port 443. It stores Remotive IDs under the site name and retains Arbeitnow's canonical URL identity. All Remotive jobs qualify as remote. Posted uses the publication timestamp (UTC for timestamps without an offset), and Description keywords uses readable description text. The running collector shares a six-hour feed cache across searches. Results credit Remotive and link back to its listing. [Official API and access terms](https://github.com/remotive-com/remote-jobs-api)
+
+13. [x] **Verify the signed-in workflow.** Select two sites and filters, restart the app, sign back in, and run a different keyword. Confirm the form restores both choices and that results honor them. Deselect one site and verify its collector receives no requests on the next search. Test the per-site cap, duplicate URLs, clearing filters, session expiry, and a single-site failure with fixtures. Verify one real search across both sites before starting scoring.
+
+   Live acceptance, 2026-11-29: used Chrome with an isolated SQLite database containing a pre-login favorite. Selected both boards, Last 14 days, Remote only, and the description term `the`. The `engineer` search returned 20 Arbeitnow results. After reloading, signing out, restarting the API, and signing back in, the controls retained those choices. A new `developer` search returned 19 Arbeitnow listings and one Remotive listing. Clear filters persisted after another sign-in, both sites remained selected, and the existing favorite kept its ID and status.
+
+   Offline verification: API and feed fixtures cover access before login, revocation and expiry, invalid site choices, selected-only collection, site ordering, deduplication, filtering, the per-site cap, stable IDs, and board failures. The production frontend build passed.
+
 ## Add optional scoring and vacancy review
 
-9. [ ] **Prepare scoring inputs.** Add a local candidate profile for résumé, preferences, stop words, and minimum score. Add profile editing in the UI and explain which data goes to the configured provider. Fetch and store cleaned vacancy descriptions for scoring. Verify keyword search still returns results with an empty profile or missing provider key.
+14. [ ] **Prepare scoring inputs.** Extend the signed-in user's existing profile with résumé, scoring preferences, stop words, and minimum score. Preserve saved search filters and site selections. Add profile editing in the UI and explain which data goes to the configured provider. Fetch and store cleaned vacancy descriptions for scoring. Verify keyword search still returns results with an empty profile or missing provider key.
 
-10. [ ] **Score a stored vacancy.** Define the score rubric and stop-word rule. Implement structured scoring, validation, persistence, and retry from saved text as specified in AGENTS.md. Test valid output, provider failure, and retry. Verify that scoring leaves the original search results and review status intact.
+15. [ ] **Score a stored vacancy.** Define the score rubric and stop-word rule. Implement structured scoring, validation, persistence, and retry from saved text as specified in AGENTS.md. Test valid output, provider failure, and retry. Verify that scoring leaves the original search results and review status intact.
 
-11. [ ] **Build and verify scored review.** Add scoring and retry actions, score details, Matches and All views, and manual review-status controls. Verify threshold changes update Matches without another provider call. With a configured provider, score a real vacancy, mark it as a favorite, and confirm the result survives a restart.
+16. [ ] **Build and verify scored review.** Add scoring and retry actions, score details, Matches and All views, and manual review-status controls. Verify threshold changes update Matches without another provider call. With a configured provider, score a real vacancy, mark it as a favorite, and confirm the result survives a restart.
 
 ## Automate saved searches
 
-12. [ ] **Add saved sources and scheduled runs.** Save a source's keyword, filters, and interval. Reuse the manual collector in a separate scheduler process. Implement shared run ownership, progress, busy handling, and interrupted-run recovery under AGENTS.md. Test two due sources and concurrent manual and scheduled runs in separate processes.
+17. [ ] **Add saved sources and scheduled runs.** Save a source's keyword, filters, and interval. Reuse the manual collector in a separate scheduler process. Implement shared run ownership, progress, busy handling, and interrupted-run recovery under AGENTS.md. Test two due sources and concurrent manual and scheduled runs in separate processes.
 
-13. [ ] **Verify packaged startup and scheduling.** Add macOS/Linux and Windows startup scripts for the API and scheduler, and document frontend startup and recovery. Run the automated checks, inspect tracked files for private data, and observe one real scheduled run in the UI. Confirm existing vacancies retain their review status.
+18. [ ] **Verify packaged startup and scheduling.** Add macOS/Linux and Windows startup scripts for the API and scheduler, and document frontend startup and recovery. Run the automated checks, inspect tracked files for private data, and observe one real scheduled run in the UI. Confirm existing vacancies retain their review status.

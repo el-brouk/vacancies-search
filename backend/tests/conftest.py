@@ -13,7 +13,7 @@ from app.main import app
 
 
 @pytest_asyncio.fixture
-async def client() -> AsyncIterator[AsyncClient]:
+async def guest() -> AsyncIterator[AsyncClient]:
     test_engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with test_engine.begin() as connection:
         await connection.run_sync(SQLModel.metadata.create_all)
@@ -27,7 +27,13 @@ async def client() -> AsyncIterator[AsyncClient]:
 
     app.dependency_overrides[get_session] = override_session
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as test_client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as test_client:
         yield test_client
     app.dependency_overrides.clear()
     await test_engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def client(guest: AsyncClient) -> AsyncClient:
+    assert (await guest.post("/api/auth/setup", json={"password": "test"})).status_code == 201
+    return guest

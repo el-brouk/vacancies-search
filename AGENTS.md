@@ -2,7 +2,7 @@
 
 Build a local, single-user vacancy search app. The MVP takes one keyword and displays up to 20 unique matching vacancies from one supported site. Match the trimmed keyword literally and case-insensitively against titles, preserve site order, and link each result to the original listing. The user applies manually.
 
-Deliver keyword search through the UI first. Then add optional filters, profile-based scoring, and finally scheduled runs in the order in [TODO.md](TODO.md). Each phase builds on a keyword search that works without provider configuration.
+Deliver keyword search through the UI first. Then add optional filters, required app login with saved filters and job sites, profile-based scoring, and finally scheduled runs in the order in [TODO.md](TODO.md). Each phase builds on a keyword search that works without provider configuration.
 
 ## Architecture and configuration
 
@@ -13,7 +13,7 @@ Deliver keyword search through the UI first. Then add optional filters, profile-
 
 ## Collection and destinations
 
-- Select one board and document its permitted access method, stable vacancy identifier, supported search and listing patterns, and required hosts. Prefer a permitted official API or feed when it supplies the needed data. Add a Chromium path only if the selected board requires it. Use board-specific extraction and treat listing text as data. The scorer never selects navigation targets.
+- Start with one board for the MVP. For each additional supported board, document its permitted access method, stable vacancy identifier, supported search and listing patterns, and required hosts. Prefer a permitted official API or feed when it supplies the needed data. Add a Chromium path only if the selected board requires it. Use board-specific extraction and treat listing text as data. The scorer never selects navigation targets.
 - Accept only HTTPS board destinations on explicitly approved hosts and ports. Reject embedded credentials, IP literals, and local or non-public destinations. Validate source and extracted URLs against the supported patterns. Enforce host and public-address restrictions at connection time, including redirects. An HTTP collector must validate each hop before following it and connect to a validated address. For Chromium, enforce the policy on outbound connections through a restrictive proxy or equivalent network control with direct access disabled. Page route callbacks or a separate DNS lookup alone cannot provide that guarantee.
 - If Chromium is required, collect with async Playwright in headless mode using only `data/browser_profile/`. A local bootstrap command may open that profile visibly for manual login under the same lock as collection. Close the context before releasing ownership, including on failure. Keep headed login out of the web API. Distinguish an expired session or unexpected page from a confirmed empty search. Respect the board's limits and pace browser navigations 1.5–4 seconds apart, waiting longer when required.
 
@@ -21,6 +21,12 @@ Deliver keyword search through the UI first. Then add optional filters, profile-
 
 - Store MVP listings by stable board ID or canonical URL, with a title, canonical link, and company when available. Return the ordered matches for the current request. Previously stored listings still count toward its 20 matches. Fetch full descriptions when a later feature needs them.
 - Apply each selected filter before counting matches. Omitting all additional filters preserves keyword-only search.
+
+## Login and saved search preferences phase
+
+- Require the local user to sign in to the app before searching or accessing private data. Enforce the session in the API. Keep the app login separate from any job-board login.
+- Keep the user's active filters and selected site IDs together in their local SQLite profile. Restore both for future searches and persist explicit clears. Offer only implemented boards and require at least one selection.
+- Search only the selected sites. Preserve order within each site and show up to 20 filtered, distinct results per site as soon as that site finishes.
 
 ## Profile, scoring, and review phase
 

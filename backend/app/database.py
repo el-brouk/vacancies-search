@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 
+from sqlalchemy import inspect
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 
@@ -20,12 +21,16 @@ async_session_factory = async_sessionmaker(
 
 
 async def create_db_and_tables() -> None:
-    """Create tables for a fresh local installation."""
+    """Create missing tables and upgrade pre-login vacancy rows in place."""
     # Import registers all SQLModel table classes in metadata.
     from app import models  # noqa: F401
 
     async with engine.begin() as connection:
         await connection.run_sync(SQLModel.metadata.create_all)
+        columns = await connection.run_sync(lambda conn: inspect(conn).get_columns("vacancy"))
+        if not any(column["name"] == "board_identity" for column in columns):
+            await connection.exec_driver_sql("ALTER TABLE vacancy ADD COLUMN board_identity VARCHAR")
+            await connection.exec_driver_sql("CREATE UNIQUE INDEX uq_vacancy_board_identity ON vacancy(board_identity)")
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
