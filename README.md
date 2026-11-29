@@ -1,6 +1,6 @@
 # Vacancies Search
 
-Create a four-character password on first use, then sign in to search. Enter a title keyword and choose Arbeitnow, Remotive, or both. Search saves the selected sites and filters in your local SQLite profile. New accounts start with Arbeitnow. Signing out revokes the session, and sessions expire after 12 hours.
+Create your local profile with a username and a four-character password. Sign in with both. Usernames are case-insensitive. Three failed sign-ins per local calendar day lock password entry until midnight, including after an app restart. Successful sign-ins do not use or reset the allowance. Registration closes once a named profile exists. Password-only installations start at registration. Creating the profile replaces the old account and its saved search preferences. Enter a title keyword and choose Arbeitnow, Remotive, or both. Search saves the selected sites and filters in your local SQLite profile. New accounts start with Arbeitnow. Signing out revokes the session, and sessions expire after 12 hours.
 
 Each selected site shows up to 20 distinct listings in feed order. Sites search concurrently, and each site's results appear as soon as they are ready. Select a title to open the original listing and apply manually. A partial-search message identifies a feed that could not finish.
 

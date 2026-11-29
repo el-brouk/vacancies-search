@@ -2,8 +2,8 @@
 
 import asyncio
 import re
-import time
 from datetime import datetime, timezone
+from time import monotonic
 from typing import Literal
 
 import httpx
@@ -49,23 +49,36 @@ class Feed(BaseModel):
     jobs: list[RemoteJob]
 
 
-_cache: Feed | None = None
+FEED_LIFETIME = 6 * 3600
+FAILURE_COOLDOWN = 60
+_cache: Feed | str | None = None
 _refresh_at = 0.0
 _lock = asyncio.Lock()
+
+
+async def fetch_jobs() -> Feed:
+    async with httpx.AsyncClient(trust_env=False, timeout=20) as client:
+        data = await fetch_feed(client, FEED_URL, FEED, HOST, "Remotive")
+    try:
+        return Feed.model_validate_json(data)
+    except ValidationError:
+        raise BoardError("Remotive returned an unexpected feed. Try again later.") from None
 
 
 async def read_feed() -> Feed:
     global _cache, _refresh_at
     async with _lock:
-        if _cache is not None and time.monotonic() < _refresh_at:
+        if _cache is not None and monotonic() < _refresh_at:
+            if isinstance(_cache, str):
+                raise BoardError(_cache)
             return _cache
-        async with httpx.AsyncClient(trust_env=False, timeout=20) as client:
-            data = await fetch_feed(client, FEED_URL, FEED, HOST, "Remotive")
         try:
-            _cache = Feed.model_validate_json(data)
-        except ValidationError:
-            raise BoardError("Remotive returned an unexpected feed. Try again later.") from None
-        _refresh_at = time.monotonic() + 6 * 3600
+            _cache = await fetch_jobs()
+        except BoardError as error:
+            _cache = str(error)
+            _refresh_at = monotonic() + max(FAILURE_COOLDOWN, error.retry_after)
+            raise
+        _refresh_at = monotonic() + FEED_LIFETIME
         return _cache
 
 

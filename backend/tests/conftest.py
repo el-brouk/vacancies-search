@@ -35,5 +35,5 @@ async def guest() -> AsyncIterator[AsyncClient]:
 
 @pytest_asyncio.fixture
 async def client(guest: AsyncClient) -> AsyncClient:
-    assert (await guest.post("/api/auth/setup", json={"password": "test"})).status_code == 201
+    assert (await guest.post("/api/auth/setup", json={"username": "tester", "password": "test"})).status_code == 201
     return guest

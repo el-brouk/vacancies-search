@@ -32,13 +32,12 @@ async def save_preferences(payload: SearchPreferences, account: Account, session
     return payload
 
 
-async def site_matches(site: SiteId, request: SearchRequest) -> SearchResults:
+async def site_matches(site: SiteId, request: SearchRequest) -> SearchResults | str:
     collector = {"arbeitnow": search_board, "remotive": search_remotive}[site]
     try:
-        page = await collector(request)
+        return await collector(request)
     except BoardError as error:
-        return SearchResults(results=[], incomplete_reason=f"{SITES[site]}: {error}")
-    return page
+        return f"{SITES[site]}: {error}"
 
 
 @router.post("/search", response_model=SearchResults)
@@ -53,9 +52,11 @@ async def search(payload: SearchRequest, account: Account, session: Database,
         await save_preferences(applied, account, session)
     request = SearchRequest(keyword=payload.keyword, **applied.model_dump())
     sites = [site] if site is not None else applied.site_ids
-    pages = await gather(*(site_matches(selected, request) for selected in sites))
-    reason = " ".join(page.incomplete_reason for page in pages if page.incomplete_reason)
-    if all(page.incomplete_reason and not page.results for page in pages):
+    outcomes = await gather(*(site_matches(selected, request) for selected in sites))
+    pages = [outcome for outcome in outcomes if isinstance(outcome, SearchResults)]
+    reasons = (outcome if isinstance(outcome, str) else outcome.incomplete_reason for outcome in outcomes)
+    reason = " ".join(message for message in reasons if message)
+    if not pages:
         raise HTTPException(502, reason)
     matches = SearchResults(results=[row for page in pages for row in page.results[:20]],
                             incomplete_reason=reason or None)

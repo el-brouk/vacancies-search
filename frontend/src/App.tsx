@@ -8,6 +8,7 @@ type Screen = "loading" | "setup" | "login" | "search" | "error";
 export default function App() {
   const [screen, setScreen] = useState<Screen>("loading");
   const [profile, setProfile] = useState<Awaited<ReturnType<typeof loadProfile>> | null>(null);
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,15 +38,18 @@ export default function App() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (screen !== "setup" && screen !== "login") return;
+    if (busy || (screen !== "setup" && screen !== "login")) return;
     setBusy(true);
     setError("");
     try {
-      await authenticate(screen, password);
+      await authenticate(screen, { username, password });
       setPassword("");
       await restore();
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 409) setScreen("login");
+      if (cause instanceof ApiError && cause.status === 409) {
+        setPassword("");
+        await restore();
+      }
       setError(cause instanceof Error ? cause.message : "Could not sign in.");
     } finally { setBusy(false); }
   }
@@ -57,12 +61,15 @@ export default function App() {
     </header>
     {screen === "search" && profile && <SearchForm {...profile} signedOut={signedOut} />}
     {(screen === "setup" || screen === "login") && <form className="search-panel account" onSubmit={submit}>
-      <h2>{screen === "setup" ? "Set up your local account" : "Sign in"}</h2>
-      <label className="field-label" htmlFor="password">{screen === "setup" ? "Create a password (exactly 4 characters)" : "Password"}</label>
-      <input id="password" type="password" required pattern={screen === "setup" ? ".{4}" : undefined}
-        autoComplete={screen === "setup" ? "new-password" : "current-password"}
+      <h2>{screen === "setup" ? "Create your local profile"  : "Sign in"}</h2>
+      <label className="field-label" htmlFor="username">Username</label>
+      <input id="username" required maxLength={64} autoComplete="username" autoCapitalize="none" spellCheck={false}
+        value={username} onChange={e => setUsername(e.target.value)} />
+      <label className="field-label" htmlFor="password">{screen === "login" ? "Password" : "Password (4 characters)"}</label>
+      <input id="password" type="password" required autoComplete={screen === "login" ? "current-password" : "new-password"}
         value={password} onChange={e => setPassword(e.target.value)} />
-      <button id="authenticate" disabled={busy}>{screen === "setup" ? "Create account" : "Sign in"}</button>
+      {screen !== "setup" && <p>Three failed attempts are allowed per day. The limit resets at local midnight.</p>}
+      <button id="authenticate" disabled={busy}>{screen === "setup" ? "Create profile"  : "Sign in"}</button>
     </form>}
     {screen === "loading" && <p role="status">Loading account…</p>}
     {error && <p role="alert" className="notice error">{error}</p>}

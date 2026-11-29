@@ -4,6 +4,8 @@ import asyncio
 import ipaddress
 import re
 import socket
+from email.utils import parsedate_to_datetime
+from time import time
 from urllib.parse import urljoin
 
 import httpx
@@ -12,9 +14,25 @@ import httpx
 class BoardError(Exception):
     """A sanitized error suitable for display."""
 
+    retry_after: float = 0
+
 
 class BoardLimit(BoardError):
     """The board's request budget has been exhausted."""
+
+
+def retry_delay(value: str | None) -> float:
+    if value is None:
+        return 0
+    if re.fullmatch(r"[0-9]+", value):
+        return float(value)
+    try:
+        deadline = parsedate_to_datetime(value)
+        if deadline.tzinfo is not None:
+            return max(0, deadline.timestamp() - time())
+    except (ValueError, TypeError, OverflowError):
+        pass
+    return 0
 
 
 async def pinned_urls(url: str, feed: re.Pattern[str], host: str, name: str) -> list[httpx.URL]:
@@ -48,12 +66,15 @@ async def fetch_feed(client: httpx.AsyncClient, url: str, feed: re.Pattern[str],
                         raise BoardError(f"{name} returned an invalid redirect. Try again later.")
                     target = urljoin(target, location)
                     continue
-                if response.status_code == 429:
-                    raise BoardLimit(f"{name} reached its request limit (429). Try again later.")
                 if response.status_code in (502, 503, 504) and attempt == 0 and "retry-after" not in response.headers:
                     break
                 if response.status_code != 200:
-                    raise BoardError(f"{name} returned HTTP {response.status_code}. Try again later.")
+                    if response.status_code == 429:
+                        error = BoardLimit(f"{name} reached its request limit (429). Try again later.")
+                    else:
+                        error = BoardError(f"{name} returned HTTP {response.status_code}. Try again later.")
+                    error.retry_after = retry_delay(response.headers.get("retry-after"))
+                    raise error
                 return response.content
         except (httpx.TransportError, OSError) as error:
             if attempt:
