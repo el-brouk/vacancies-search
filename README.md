@@ -1,8 +1,10 @@
 # Vacancies Search
 
-Search Arbeitnow job titles from a local, single-user app. Enter a keyword such as `vue` and press Enter. The app displays up to 20 distinct matches in feed order. Select a title to open its original listing and apply manually. A partial-search message means the feed stopped before the app could confirm the final count.
+Create a four-character password on first use, then sign in to search. Enter a title keyword and choose Arbeitnow, Remotive, or both. Search saves the selected sites and filters in your local SQLite profile. New accounts start with Arbeitnow. Signing out revokes the session, and sessions expire after 12 hours.
 
-Use **Posted** to select Any time or a rolling window of 24 hours, 7 days, or 14 days. **Remote only** requires Arbeitnow’s remote flag. Enter comma-separated words or phrases under **Description keywords** to require every term in the readable description. Title and description matching use case-insensitive literal substrings. A listing missing a field needed by a selected filter is skipped. **Clear filters** keeps the title keyword for your next search.
+Each selected site shows up to 20 distinct listings in feed order. Sites search concurrently, and each site's results appear as soon as they are ready. Select a title to open the original listing and apply manually. A partial-search message identifies a feed that could not finish.
+
+Use **Posted** for a rolling window of 24 hours, 7 days, or 14 days. **Remote only** requires a remote listing. **Description keywords** accepts comma-separated words or phrases. Every term must appear in the readable description. Title and description matching use case-insensitive literal substrings. A listing missing a field needed by a selected filter is skipped. **Clear filters** immediately saves Any time, Remote only off, and an empty description filter while keeping the keyword and site choices.
 
 ## Run locally
 
@@ -22,7 +24,7 @@ yarn install --frozen-lockfile
 yarn dev --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Open [Vacancy search](http://127.0.0.1:5173). Keyword search works without an account, an LLM key, or a scheduler. Matched listings are saved locally in `data/vacancies_search.db`.
+Open [Vacancy search](http://127.0.0.1:5173). Keyword search requires only the local app account. Matched listings are saved locally in `data/vacancies_search.db`.
 
 ## Verification
 

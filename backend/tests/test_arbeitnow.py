@@ -1,6 +1,7 @@
 import httpx
 import pytest
 
+from app.scraper.network import pinned_urls
 from app.scraper import arbeitnow as board
 
 
@@ -93,13 +94,13 @@ async def test_mixed_dns_answers_are_rejected(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", resolve)
     with pytest.raises(board.BoardError, match="unsafe destination"):
-        await board.pinned_urls(board.FIRST)
+        await pinned_urls(board.FIRST, board.FEED, board.HOST, "Arbeitnow")
 
 
 @pytest.mark.asyncio
 async def test_combined_filters_before_cutoff_and_reset(client, monkeypatch):
     now = 1_800_000_000
-    monkeypatch.setattr(board.time, "time", lambda: now)
+    monkeypatch.setattr("app.scraper.search.time", lambda: now)
     day = 86400
     data = [row(i, "Vue") for i in range(20)]
     for i, (age, remote, description, title) in enumerate([

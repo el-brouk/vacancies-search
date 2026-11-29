@@ -41,6 +41,7 @@ class JobSource(SQLModel, table=True):
 
 
 class Vacancy(SQLModel, table=True):
+    board_identity: str | None = Field(default=None, unique=True)
     id: int | None = Field(default=None, primary_key=True)
     source_id: int | None = Field(default=None, foreign_key="jobsource.id", index=True)
     url: str = Field(unique=True, index=True)
@@ -150,3 +151,13 @@ class VacancyUpdate(SQLModel):
     cons_json: list[str] | None = None
     is_stop_word_triggered: bool | None = None
     status: VacancyStatus | None = None
+
+
+class LocalAccount(SQLModel, table=True):
+    """The singleton account and its saved search profile."""
+
+    id: int = Field(primary_key=True)
+    password_hash: str
+    session_digest: str | None = None
+    expires_at: int = 0
+    search_preferences: dict[str, list[str] | bool | int | None] = Field(sa_type=JSON, nullable=False)

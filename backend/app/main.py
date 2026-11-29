@@ -4,12 +4,16 @@ from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.database import create_db_and_tables, engine
-from app.api import profile, search, sources, vacancies
+from app.api import auth, profile, search, sources, vacancies
 
 settings = get_settings()
 scheduler = AsyncIOScheduler(timezone="UTC")
@@ -36,10 +40,22 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.include_router(search.router, prefix=settings.api_prefix)
-app.include_router(profile.router, prefix=settings.api_prefix)
-app.include_router(sources.router, prefix=settings.api_prefix)
-app.include_router(vacancies.router, prefix=settings.api_prefix)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+
+@app.middleware("http")
+async def local_browser_requests(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    origin = request.headers.get("origin")
+    if request.method not in {"GET", "HEAD", "OPTIONS"} and origin and origin not in settings.cors_origins:
+        return JSONResponse({"detail": "Use the local app to continue."}, status_code=403)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+app.include_router(auth.router, prefix=settings.api_prefix)
+for private in (search.router, profile.router, sources.router, vacancies.router):
+    app.include_router(private, prefix=settings.api_prefix, dependencies=[Depends(auth.require_account)])
 
 
 @app.get("/api/health", tags=["health"])
