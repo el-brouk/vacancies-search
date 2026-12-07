@@ -1,6 +1,7 @@
 import httpx
 import pytest
 
+from app.job_sites import BOARDS
 from app.scraper.network import pinned_urls
 from app.scraper import arbeitnow as board
 
@@ -56,10 +57,11 @@ async def test_search_api(client, monkeypatch):
         return board.Page.model_validate({"data": [row(1, "Vue"), row(2, "Python"), row(3, "Vue 3")],
                                           "links": {"next": None}})
 
-    async def search(keyword):
+    async def search(keyword, scopes):
         return await board.collect(keyword, read)
 
-    monkeypatch.setattr("app.api.search.search_board", search)
+    assert (await client.post("/api/my-sites", json={"entry": board.HOST})).status_code == 200
+    monkeypatch.setattr(BOARDS[board.HOST], "collector", search)
     for keyword, expected in [(" Vue ", ["Vue", "Vue 3"]), ("python", ["Python"]), ("vue", ["Vue", "Vue 3"])]:
         response = await client.post("/api/search", json={"keyword": keyword})
         assert response.status_code == 200
@@ -119,10 +121,11 @@ async def test_combined_filters_before_cutoff_and_reset(client, monkeypatch):
     async def read(url: str) -> board.Page:
         return board.Page.model_validate({"data": data, "links": {"next": None}})
 
-    async def search(request: board.SearchRequest) -> board.SearchResults:
+    async def search(request: board.SearchRequest, scopes) -> board.SearchResults:
         return await board.collect(request, read)
 
-    monkeypatch.setattr("app.api.search.search_board", search)
+    assert (await client.post("/api/my-sites", json={"entry": board.HOST})).status_code == 200
+    monkeypatch.setattr(BOARDS[board.HOST], "collector", search)
     for days, ids in [(1, [20]), (7, [20, 21]), (14, [20, 21, 22]), (None, [20, 21, 22, 23])]:
         response = await client.post("/api/search", json={
             "keyword": "vue", "period_days": days, "remote_only": True,

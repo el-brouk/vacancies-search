@@ -9,15 +9,14 @@ from pydantic import BaseModel, ValidationError, field_validator
 
 from app.scraper.network import BoardError, BoardLimit, fetch_feed
 
-from app.scraper.search import FilterableListing, Listing, SearchRequest, SearchResults, listing_matcher
+from app.scraper.search import FilterableListing, ListingLinks, OrderedMatches, Scope, SearchRequest, SearchResults, listing_matcher
 
 HOST = "www.arbeitnow.com"
+EMPLOYER = re.compile(r"/jobs/companies/[\w-]+")
 FIRST = f"https://{HOST}/api/job-board-api?page=1"
 FEED = re.compile(r"https://www\.arbeitnow\.com(?::443)?/api/job-board-api\?page=[1-9][0-9]*")
-LISTING = re.compile(
-    r"https://www\.arbeitnow\.(?:com|co\.uk|fr|ch|nl)(?::443)?"
-    r"/jobs/companies/[\w-]+/[\w-]+"
-)
+LISTING = ListingLinks(hosts=tuple(f"www.arbeitnow.{suffix}" for suffix in ("com", "co.uk", "fr", "ch", "nl")),
+                       path="/jobs/companies/{slug}/{slug}")
 
 
 class FeedListing(FilterableListing):
@@ -26,9 +25,7 @@ class FeedListing(FilterableListing):
     @field_validator("url")
     @classmethod
     def canonical_url(cls, value: str) -> str:
-        if not LISTING.fullmatch(value):
-            raise ValueError("Unexpected listing destination")
-        return value.replace(":443/", "/")
+        return LISTING.canonical(value)
 
 
 class Links(BaseModel):
@@ -49,8 +46,20 @@ async def fetch_page(client: httpx.AsyncClient, url: str) -> Page:
 
 
 async def collect(search: SearchRequest, read_page: Callable[[str], Awaitable[Page]]) -> SearchResults:
+    return await collect_scopes(search, read_page, [Scope()])
+
+
+def employer_scope(path: str) -> Scope | None:
+    if EMPLOYER.fullmatch(path.rstrip("/")):
+        prefix = f"https://{HOST}{path.rstrip('/')}/"
+        return Scope(lambda row: row.url.startswith(prefix))
+    return None
+
+
+async def collect_scopes(search: SearchRequest, read_page: Callable[[str], Awaitable[Page]],
+                         scopes: list[Scope]) -> SearchResults:
     matches = listing_matcher(search)
-    results: dict[str, Listing] = {}
+    results = OrderedMatches(scopes)
     visited: set[str] = set()
     url: str | None = FIRST
     reason = None
@@ -62,25 +71,25 @@ async def collect(search: SearchRequest, read_page: Callable[[str], Awaitable[Pa
         try:
             page = await read_page(url)
         except BoardError as error:
-            if not results and not isinstance(error, BoardLimit):
+            if not results.results() and not isinstance(error, BoardLimit):
                 raise
             reason = str(error)
             break
         for row in page.data:
-            if row.url in results or not matches(row):
+            if not matches(row):
                 continue
-            results[row.url] = row
-            if len(results) == 20:
-                return SearchResults(results=list(results.values()), incomplete_reason=None)
+            results.add(row)
+            if results.first_scope_full():
+                return SearchResults(results=results.results(), incomplete_reason=None)
         url = page.links.next
         if url is not None and not FEED.fullmatch(url):
             raise BoardError("Arbeitnow returned an unsupported next page. Try again later.")
-    return SearchResults(results=list(results.values()), incomplete_reason=reason)
+    return SearchResults(results=results.results(), incomplete_reason=reason)
 
 
-async def search_board(search: SearchRequest) -> SearchResults:
+async def search_scopes(search: SearchRequest, scopes: list[Scope]) -> SearchResults:
     async with httpx.AsyncClient(trust_env=False, timeout=20) as client:
         async def read_page(url: str) -> Page:
             return await fetch_page(client, url)
 
-        return await collect(search, read_page)
+        return await collect_scopes(search, read_page, scopes)

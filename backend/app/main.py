@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.database import create_db_and_tables, engine
-from app.api import auth, profile, search, sources, vacancies
+from app.api import auth, preferences, profile, search, sources, vacancies
 
 settings = get_settings()
 scheduler = AsyncIOScheduler(timezone="UTC")
@@ -66,7 +66,7 @@ async def local_browser_requests(request: Request, call_next: RequestResponseEnd
 
 
 app.include_router(auth.router, prefix=settings.api_prefix)
-for private in (search.router, profile.router, sources.router, vacancies.router):
+for private in (search.router, preferences.router, profile.router, sources.router, vacancies.router):
     app.include_router(private, prefix=settings.api_prefix, dependencies=[Depends(auth.require_account)])
 
 

@@ -97,7 +97,22 @@ body { min-height: 100vh; background: radial-gradient(ellipse at 8% 0%, #e0e9d6,
 .account h2 { font: 2rem Georgia, serif; margin-bottom: 1.25rem; }
 .account input { display: block; width: min(100%, 24rem); border: 1px solid #aab8ac; border-radius: .65rem; padding: .7rem; }
 #authenticate { background: var(--forest); color: white; padding: .65rem 1.4rem; border-radius: .65rem; margin-top: 1rem; }
-.site-options { margin-top: 1.5rem; }
-.site-options label { display: inline-flex; align-items: center; gap: .4rem; margin-right: 1.2rem; }
-.site-options input { accent-color: var(--forest); }
+.my-sites { min-width: 0; margin-bottom: 1.6rem; padding-bottom: 1.4rem; border-bottom: 1px solid var(--line); }
+.my-sites legend { font: 1.65rem Georgia, serif; margin-bottom: .85rem; }
+.site-entry-line, .site-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+#site-entry { flex: 1; min-width: 9rem; border: 1px solid #aab8ac; padding: .6rem .85rem; border-radius: .6rem; }
+#save-site { border: 1px solid var(--forest); border-radius: .6rem; padding: .6rem 1rem; }
+#save-site:disabled { opacity: .5; }
+.my-sites li { margin-top: .8rem; padding: .85rem 1rem; background: #f3f5eb; border-radius: .65rem; overflow-wrap: anywhere; }
+.my-sites li p, #empty-selection { margin-top: .35rem; font-size: .87rem; color: var(--muted); }
+.site-heading button { margin-left: auto; }
+.site-heading button, .my-sites a { text-decoration: underline; font-size: .85rem; }
+.my-sites li label { display: inline-flex; align-items: center; gap: .45rem; margin-top: .55rem; font-size: .87rem; }
+.my-sites input { accent-color: var(--forest); }
 #logout { display: block; margin: 1.2rem 0 0 auto; text-decoration: underline; color: var(--muted); }
+
+.site-check-help { margin-bottom: .65rem; color: var(--muted); font-size: .85rem; }
+.my-sites li > small { display: block; margin-top: .35rem; color: var(--muted); }
+
+.manual-search { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: .5rem; }
+.manual-search button { text-decoration: underline; font-size: .85rem; }
