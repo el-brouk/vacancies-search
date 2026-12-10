@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.models import LocalAccount
-from app.scraper.search import SearchPreferences
+from app.job_sites import SearchPreferences
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 Database = Annotated[AsyncSession, Depends(get_session)]

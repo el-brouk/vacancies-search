@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncIterator
 
-from sqlalchemy import inspect
+from sqlalchemy import inspect, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 
@@ -23,9 +23,11 @@ async_session_factory = async_sessionmaker(
 async def create_db_and_tables() -> None:
     """Create missing tables and upgrade pre-login vacancy rows in place."""
     # Import registers all SQLModel table classes in metadata.
-    from app import models  # noqa: F401
+    from app.models import LocalAccount
+    from app.job_sites import BOARDS
 
     async with engine.begin() as connection:
+        await connection.exec_driver_sql("BEGIN IMMEDIATE")
         await connection.run_sync(SQLModel.metadata.create_all)
         account_columns = await connection.run_sync(lambda conn: inspect(conn).get_columns("localaccount"))
         existing = {column["name"] for column in account_columns}
@@ -34,6 +36,15 @@ async def create_db_and_tables() -> None:
                 await connection.exec_driver_sql(f"ALTER TABLE localaccount ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
         if "username" not in existing:
             await connection.exec_driver_sql("ALTER TABLE localaccount ADD COLUMN username VARCHAR")
+        accounts = await connection.execute(select(LocalAccount.id, LocalAccount.search_preferences))
+        hosts = {board.id: host for host, board in BOARDS.items()}
+        for account_id, preferences in accounts:
+            if "saved_sites" not in preferences:
+                # Before site selection existed, keyword search always used Arbeitnow.
+                selection = preferences.pop("site_ids", ["arbeitnow"])
+                preferences["saved_sites"] = [{"hostname": hosts[site], "enabled": True} for site in selection]
+                await connection.execute(update(LocalAccount).where(LocalAccount.id == account_id)
+                                         .values(search_preferences=preferences))
         columns = await connection.run_sync(lambda conn: inspect(conn).get_columns("vacancy"))
         if not any(column["name"] == "board_identity" for column in columns):
             await connection.exec_driver_sql("ALTER TABLE vacancy ADD COLUMN board_identity VARCHAR")

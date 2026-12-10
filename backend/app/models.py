@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from enum import Enum
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, JsonValue
 from sqlalchemy import JSON
 from sqlmodel import Field, SQLModel
 
@@ -163,4 +163,4 @@ class LocalAccount(SQLModel, table=True):
     login_retry_at: int = 0
     session_digest: str | None = None
     expires_at: int = 0
-    search_preferences: dict[str, list[str] | bool | int | None] = Field(sa_type=JSON, nullable=False)
+    search_preferences: dict[str, JsonValue] = Field(sa_type=JSON, nullable=False)

@@ -17,6 +17,14 @@ class BoardError(Exception):
     retry_after: float = 0
 
 
+class BoardAccessDenied(BoardError):
+    """The board rejected authentication or permission."""
+
+
+class UnsafeDestination(BoardError):
+    """A destination resolves outside the permitted public address space."""
+
+
 class BoardLimit(BoardError):
     """The board's request budget has been exhausted."""
 
@@ -39,12 +47,14 @@ async def pinned_urls(url: str, feed: re.Pattern[str], host: str, name: str) -> 
     if not feed.fullmatch(url):
         raise BoardError(f"{name} supplied an unsupported page address. Try again later.")
     answers = await asyncio.get_running_loop().getaddrinfo(
-        host, 443, type=socket.SOCK_STREAM
+        host + ".", 443, type=socket.SOCK_STREAM
     )
     addresses = [ipaddress.ip_address(str(answer[4][0])) for answer in answers]
-    if not addresses or any(not ip.is_global or ip.is_multicast or
-                            getattr(ip, "ipv4_mapped", None) for ip in addresses):
-        raise BoardError(f"{name} resolved to an unsafe destination. Check your network.")
+    if not addresses or any(not ip.is_global or ip.is_multicast or ip.is_reserved
+                            or (isinstance(ip, ipaddress.IPv6Address) and
+                                (ip.is_site_local or ip.ipv4_mapped or ip.sixtofour or ip.teredo))
+                            for ip in addresses):
+        raise UnsafeDestination(f"{name} resolved to an unsafe destination. Check your network.")
     return [httpx.URL(url).copy_with(host=str(ip)) for ip in dict.fromkeys(addresses)]
 
 
@@ -71,6 +81,8 @@ async def fetch_feed(client: httpx.AsyncClient, url: str, feed: re.Pattern[str],
                 if response.status_code != 200:
                     if response.status_code == 429:
                         error = BoardLimit(f"{name} reached its request limit (429). Try again later.")
+                    elif response.status_code in {401, 403}:
+                        error = BoardAccessDenied(f"{name} restricted feed access (HTTP {response.status_code}). Open the saved board page in your browser to search.")
                     else:
                         error = BoardError(f"{name} returned HTTP {response.status_code}. Try again later.")
                     error.retry_after = retry_delay(response.headers.get("retry-after"))
